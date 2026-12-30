@@ -35,7 +35,7 @@ button{padding:10px 18px;border:none;border-radius:20px;font-weight:bold;cursor:
 </style>
 </head>
 <body>
-
+<div id="debugBox" style="position:fixed;top:0;left:0;right:0;background:red;color:#fff;padding:10px;z-index:9999;font-size:13px;text-align:center;display:none"></div>
 <div id="startScreen">
   <h2>🎱 Pool - 8 Ball Bet</h2>
   <div style="font-size:13px;opacity:.8">8 Ball • VS AI Only • Fair Play - No Helper</div>
@@ -154,22 +154,37 @@ function startFromMenu(){
 }
 function pName(p){ return p===1?'You':'AI'; }
 
+function showDebug(text){
+  let d = document.getElementById('debugBox');
+  d.style.display = 'block';
+  d.innerText = text;
+}
+
 function sendResultToBot(result){
   if(resultSent) return; resultSent=true;
+  showDebug("DEBUG: sendResult called - " + result + " | TG: " + !!(window.Telegram && Telegram.WebApp));
+
   let data={type:"pool_result", result:result, bet:betAmount, level:aiLevel, multiplier:MULTIPLIER[aiLevel], match:matchId, mode:"8ball"};
   
-  // খালি web_app_data — Payload Claim নাই
   if(window.Telegram && Telegram.WebApp && Telegram.WebApp.sendData){
-    try{ Telegram.WebApp.sendData(JSON.stringify(data)); }catch(e){}
+    try{ 
+      Telegram.WebApp.sendData(JSON.stringify(data));
+      showDebug("DEBUG: sendData SENT - " + JSON.stringify(data));
+    }catch(e){
+      showDebug("DEBUG: sendData FAILED - " + e.message);
+    }
+  } else {
+    showDebug("DEBUG: TG NOT FOUND - Opened via Browser Link, not Bot Button!");
   }
+
   let rs=document.getElementById('resultScreen');
   rs.style.display='flex';
   if(result==='win'){
     document.getElementById('resultTitle').innerText='🎉 YOU WIN!';
-    document.getElementById('resultText').innerHTML=`+${betAmount*MULTIPLIER[aiLevel]} Bounty (${MULTIPLIER[aiLevel]}x)<br><div style="font-size:13px;opacity:.7;margin-top:8px">Bounty Bot এ যোগ হয়ে গেছে ✅</div>`;
+    document.getElementById('resultText').innerHTML=`+${betAmount*MULTIPLIER[aiLevel]} Bounty (${MULTIPLIER[aiLevel]}x)<br><div style="font-size:13px;opacity:.7;margin-top:8px">Bounty added to Bot</div>`;
   } else {
     document.getElementById('resultTitle').innerText='😢 YOU LOSE!';
-    document.getElementById('resultText').innerHTML=`-${betAmount} Bounty Lost<br><div style="font-size:13px;opacity:.7;margin-top:8px">Bounty Bot থেকে কেটে নেওয়া হয়েছে</div>`;
+    document.getElementById('resultText').innerHTML=`-${betAmount} Bounty Lost<br><div style="font-size:13px;opacity:.7;margin-top:8px">Bounty deducted from Bot</div>`;
   }
 }
 function closeGame(){

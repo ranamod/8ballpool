@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pool - 8 Ball Bet - VS AI</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0f1a12;font-family:Arial;color:#fff;display:flex;flex-direction:column;align-items:center;padding:10px}
+h1{margin:8px;font-size:22px}
+canvas{width:min(96vw,900px);background:#0a6c03;border:18px solid #5d3a1a;border-radius:24px;display:block;touch-action:none}
+button{padding:10px 18px;border:none;border-radius:20px;font-weight:bold;cursor:pointer}
+#msg{text-align:center;margin-top:10px;min-height:24px;font-weight:bold;color:#ffc107}
+.tray{width:min(96vw,900px);display:flex;gap:10px;margin:10px 0}
+.playerBox{flex:1;background:#1e2e22;border-radius:14px;padding:8px;border:2px solid transparent}
+.playerBox.active{border-color:#ffc107;background:#2a3d2e}
+.playerBox .title{font-size:14px;font-weight:bold;display:flex;justify-content:space-between}
+.ballsRow{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;min-height:26px}
+.miniBall{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:bold;color:#000;border:2px solid #000}
+.miniBall.potted{opacity:.25;text-decoration:line-through}
+#controls{width:min(96vw,900px);display:flex;gap:10px;align-items:center;margin-top:10px;background:#1e2e22;padding:10px;border-radius:14px}
+#powerSlider{flex:1;accent-color:#ffc107;height:30px}
+#hitBtn{background:#ffc107;color:#000;padding:14px 26px;font-size:16px}
+#hitBtn:disabled{opacity:.4}
+.legend{font-size:12px;opacity:.7;margin-top:6px;text-align:center}
+#startScreen{position:fixed;inset:0;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:10;padding:20px;text-align:center}
+#startScreen h2{font-size:28px}
+.optGroup{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.optBtn{background:#333;color:#fff;padding:12px 20px}
+.optBtn.active{background:#ffc107;color:#000}
+#startBtn{background:#28a745;color:#fff;font-size:18px;padding:14px 36px}
+#betInput{width:120px;padding:12px;text-align:center;font-size:20px;font-weight:bold;border-radius:12px;border:none}
+#resultScreen{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:20;padding:20px;text-align:center}
+</style>
+</head>
+<body>
+
+<div id="startScreen">
+  <h2>🎱 Pool - 8 Ball Bet</h2>
+  <div style="font-size:13px;opacity:.8">8 Ball • VS AI Only • Fair Play - No Helper</div>
+  <div><b>💰 Bet Amount (Bounty)</b></div>
+  <div style="display:flex;gap:10px;align-items:center;justify-content:center">
+    <button class="optBtn" onclick="changeBet(-100)">-100</button>
+    <input id="betInput" type="number" value="500" min="100" step="100">
+    <button class="optBtn" onclick="changeBet(100)">+100</button>
+  </div>
+  <div id="winPreview" style="font-size:14px;color:#ffc107;font-weight:bold">Win = 1500 Bounty (3x) | Lose = -500</div>
+  <div><b>🎯 Difficulty - Reward</b></div>
+  <div class="optGroup">
+    <button class="optBtn" id="optEasy" onclick="pickLevel('easy')">🙂 Easy - 2x</button>
+    <button class="optBtn active" id="optMedium" onclick="pickLevel('medium')">😎 Medium - 3x</button>
+    <button class="optBtn" id="optHard" onclick="pickLevel('hard')">😈 Hard - 5x</button>
+  </div>
+  <button id="startBtn" onclick="startFromMenu()">▶ START GAME</button>
+  <div style="font-size:12px;opacity:.7">Win = Bet x Multiplier | Lose = Bet Loss<br>No Foul Deduction • Aim -> Power -> HIT</div>
+</div>
+
+<div id="resultScreen">
+  <h2 id="resultTitle">🎉 YOU WIN!</h2>
+  <div id="resultText" style="font-size:18px;font-weight:bold"></div>
+  <button onclick="closeGame()" style="background:#ffc107;color:#000;padding:14px 30px;font-size:16px">⬅ Back to Bot</button>
+</div>
+
+<h1>🎱 Pool - Bet <span id="betBadge" style="font-size:14px;background:#ffc107;color:#000;padding:4px 10px;border-radius:12px">500 • 3x</span></h1>
+<div id="scoreBoard" style="font-size:16px;font-weight:bold;margin:6px;background:#1e2e22;padding:8px 18px;border-radius:20px">
+  <span id="score1">You: 0</span> &nbsp;|&nbsp; <span id="score2">AI: 0</span>
+</div>
+<div class="tray">
+  <div class="playerBox active" id="box1"><div class="title"><span id="name1">You</span><span id="count1">-</span></div><div class="ballsRow" id="balls1"></div></div>
+  <div class="playerBox" id="box2"><div class="title"><span id="name2">AI</span><span id="count2">-</span></div><div class="ballsRow" id="balls2"></div></div>
+</div>
+<canvas id="game" width="900" height="450"></canvas>
+<div id="controls">
+  <span>Power</span>
+  <input type="range" id="powerSlider" min="5" max="100" value="50">
+  <span id="powerVal">50%</span>
+  <button id="hitBtn" onclick="doShoot()">💥 HIT</button>
+</div>
+<div id="msg">Aim -> Set Power -> HIT</div>
+<div class="legend">Aim moves with mouse. Power slider is separate. If you get Ball in Hand, click anywhere to place cue ball.</div>
+
+<script>
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const W=900,H=450;
+const POCKETS=[{x:20,y:20},{x:450,y:15},{x:880,y:20},{x:20,y:430},{x:450,y:435},{x:880,y:430}];
+const POCKET_R=28;
+// ✅ FIXED: Only 8 Ball VS AI
+let mode='8ball', opp='ai', balls=[], cueBall, mouse={x:600,y:225};
+let aiLevel='medium';
+let aiPlan=null;
+// ✅ BET
+let betAmount=500;
+const MULTIPLIER={easy:2, medium:3, hard:5};
+let matchId=new URLSearchParams(location.search).get('match')||'';
+let resultSent=false;
+
+function pickLevel(l){
+  aiLevel=l;
+  document.getElementById('optEasy').classList.toggle('active',l==='easy');
+  document.getElementById('optMedium').classList.toggle('active',l==='medium');
+  document.getElementById('optHard').classList.toggle('active',l==='hard');
+  updateWinPreview();
+}
+function changeBet(d){
+  betAmount=Math.max(100, betAmount+d);
+  document.getElementById('betInput').value=betAmount;
+  updateWinPreview();
+}
+function updateWinPreview(){
+  let m=MULTIPLIER[aiLevel]||3;
+  document.getElementById('winPreview').innerText=`Win = ${betAmount*m} Bounty (${m}x) | Lose = -${betAmount}`;
+}
+document.getElementById('betInput').addEventListener('input',(e)=>{
+  betAmount=Math.max(100, parseInt(e.target.value)||100);
+  updateWinPreview();
+});
+
+// ✅ AI Config - Same as before, Logic Same for All Levels
+const AI_CONFIG={
+  easy:   { err: 0.12,  powerErr: 0.35, aimTime: 700,  useCheat: false, thinkMsg: "AI (Easy) is aiming..." },
+  medium: { err: 0.04,  powerErr: 0.15, aimTime: 1000, useCheat: false, thinkMsg: "AI (Medium) is aiming..." },
+  hard:   { err: 0.0,   powerErr: 0.0,  aimTime: 1400, useCheat: true,  thinkMsg: "AI (HARD) is calculating perfect shot..." },
+};
+let currentPlayer=1, playerGroup={1:null,2:null}, pottedThisTurn=[], gameOver=false, message="", turnTarget=1, firstHit=null, shotInProgress=false, aiThinking=false;
+let ballInHand=false, placingCue=false;
+let score={1:0, 2:0};
+let lastWinner=1;
+let autoRestartTimer=null;
+
+const COLORS={1:'#ffeb3b',2:'#2196f3',3:'#f44336',4:'#9c27b0',5:'#ff9800',6:'#4caf50',7:'#795548',8:'#111',9:'#ffeb3b',10:'#2196f3',11:'#f44336',12:'#9c27b0',13:'#ff9800',14:'#4caf50',15:'#795548'};
+const slider=document.getElementById('powerSlider');
+slider.oninput=()=>document.getElementById('powerVal').innerText=slider.value+'%';
+
+function startFromMenu(){
+  betAmount=Math.max(100, parseInt(document.getElementById('betInput').value)||500);
+  document.getElementById('betBadge').innerText=`${betAmount} • ${MULTIPLIER[aiLevel]}x`;
+  document.getElementById('startScreen').style.display='none';
+  if(window.Telegram && Telegram.WebApp){ Telegram.WebApp.ready(); Telegram.WebApp.expand(); }
+  startGame();
+}
+function pName(p){ return p===1?'You':'AI'; }
+
+function sendResultToBot(result){
+  if(resultSent) return; resultSent=true;
+  let data={type:"pool_result", result:result, bet:betAmount, level:aiLevel, multiplier:MULTIPLIER[aiLevel], match:matchId, mode:"8ball"};
+  if(window.Telegram && Telegram.WebApp && Telegram.WebApp.sendData){
+    try{ Telegram.WebApp.sendData(JSON.stringify(data)); }catch(e){}
+  } else {
+    console.log("POOL RESULT (Test):", data);
+  }
+  let rs=document.getElementById('resultScreen');
+  rs.style.display='flex';
+  if(result==='win'){
+    document.getElementById('resultTitle').innerText='🎉 YOU WIN!';
+    document.getElementById('resultText').innerText=`+${betAmount*MULTIPLIER[aiLevel]} Bounty (${MULTIPLIER[aiLevel]}x)`;
+  } else {
+    document.getElementById('resultTitle').innerText='😢 YOU LOSE!';
+    document.getElementById('resultText').innerText=`-${betAmount} Bounty Lost`;
+  }
+}
+function closeGame(){
+  if(window.Telegram && Telegram.WebApp){ Telegram.WebApp.close(); }
+  else { document.getElementById('resultScreen').style.display='none'; document.getElementById('startScreen').style.display='flex'; }
+}
+function finishMatch(winner){
+  gameOver=true; updateInfo(); updateScoreBoard();
+  if(winner===1) sendResultToBot('win');
+  else sendResultToBot('lose');
+}
+
+function startGame(){
+  if(autoRestartTimer){ clearTimeout(autoRestartTimer); autoRestartTimer=null; }
+  resultSent=false;
+  balls=[]; cueBall={x:220,y:225,vx:0,vy:0,r:12,num:0,active:true}; balls.push(cueBall);
+  let order=[1,11,3,9,8,14,5,2,13,7,12,4,15,6,10];
+  let p=0;
+  for(let r=0;r<5;r++){ for(let i=0;i<=r;i++){ if(p>=order.length)break; let x=620+r*22, y=225+(i-r/2)*24; balls.push({x,y,vx:0,vy:0,r:12,num:order[p++],active:true}); } }
+  currentPlayer=1; playerGroup={1:null,2:null}; pottedThisTurn=[]; gameOver=false; turnTarget=1; firstHit=null; shotInProgress=false; aiThinking=false;
+  ballInHand=false; placingCue=false;
+  message=`Open Table - ${pName(currentPlayer)} Breaks! Bet: ${betAmount} • ${MULTIPLIER[aiLevel]}x`;
+  document.getElementById('name1').innerText=pName(1);
+  document.getElementById('name2').innerText=pName(2);
+  updateTray(); updateInfo(); updateScoreBoard();
+}
+function updateTray(){
+  let b1=document.getElementById('balls1'), b2=document.getElementById('balls2');
+  b1.innerHTML=''; b2.innerHTML='';
+  document.getElementById('box1').classList.toggle('active',currentPlayer===1);
+  document.getElementById('box2').classList.toggle('active',currentPlayer===2);
+  let g1=playerGroup[1], g2=playerGroup[2];
+  if(!g1){ document.getElementById('count1').innerText='Open Table'; document.getElementById('count2').innerText='Open Table'; return; }
+  let nums1 = g1==='Solid' ? [1,2,3,4,5,6,7] : [9,10,11,12,13,14,15];
+  let nums2 = g1==='Solid' ? [9,10,11,12,13,14,15] : [1,2,3,4,5,6,7];
+  let rem1=0, rem2=0;
+  nums1.forEach(n=>{ let b=balls.find(x=>x.num===n); let potted=!b||!b.active; if(!potted) rem1++; let d=document.createElement('div'); d.className='miniBall'+(potted?' potted':''); d.style.background=COLORS[n]; d.innerText=n; b1.appendChild(d); });
+  nums2.forEach(n=>{ let b=balls.find(x=>x.num===n); let potted=!b||!b.active; if(!potted) rem2++; let d=document.createElement('div'); d.className='miniBall'+(potted?' potted':''); d.style.background=COLORS[n]; d.innerText=n; b2.appendChild(d); });
+  let eight=balls.find(x=>x.num===8); let eightEl=document.createElement('div'); eightEl.className='miniBall'+((!eight||!eight.active)?' potted':''); eightEl.style.background='#111'; eightEl.style.color='#fff'; eightEl.innerText='8'; (rem1===0?b1:b2).appendChild(eightEl);
+  document.getElementById('count1').innerText = g1+' | '+rem1+' left';
+  document.getElementById('count2').innerText = g2+' | '+rem2+' left';
+}
+function updateScoreBoard(){
+  let s1=document.getElementById('score1'); let s2=document.getElementById('score2');
+  if(!s1||!s2) return;
+  s1.innerText = `${pName(1)}: ${score[1]}`;
+  s2.innerText = `${pName(2)}: ${score[2]}`;
+}
+function updateInfo(){
+  document.getElementById('msg').innerText=message;
+  updateTray(); updateScoreBoard();
+  let isAI = currentPlayer===2 && !gameOver;
+  document.getElementById('hitBtn').disabled = isAI || !allStopped() || gameOver || placingCue;
+  if(isAI && !aiThinking && allStopped() && !shotInProgress && !placingCue){ aiPlay(); }
+}
+function allStopped(){ return balls.every(b=>!b.active || (Math.abs(b.vx)<0.05 && Math.abs(b.vy)<0.05)); }
+function getAim(){ let dx=mouse.x-cueBall.x, dy=mouse.y-cueBall.y; let len=Math.hypot(dx,dy)||1; return {x:dx/len,y:dy/len}; }
+function getAimEnd(){
+  let dir=getAim(); let best=9999, hitBall=null, hitDist=9999, ghostX=0, ghostY=0;
+  for(let b of balls){
+    if(!b.active||b.num===0) continue;
+    let dx=b.x-cueBall.x, dy=b.y-cueBall.y; let t=dx*dir.x+dy*dir.y; if(t<0) continue;
+    let cx=cueBall.x+dir.x*t, cy=cueBall.y+dir.y*t; let d=Math.hypot(b.x-cx,b.y-cy);
+    if(d<24){ let dist=t-Math.sqrt(Math.max(0,24*24-d*d)); if(dist<best){ best=dist; hitBall=b; hitDist=dist; ghostX=cueBall.x+dir.x*dist; ghostY=cueBall.y+dir.y*dist; } }
+  }
+  let wall=9999;
+  if(dir.x>0.0001) wall=Math.min(wall,(W-30-cueBall.x)/dir.x);
+  if(dir.x<-0.0001) wall=Math.min(wall,(30-cueBall.x)/dir.x);
+  if(dir.y>0.0001) wall=Math.min(wall,(H-30-cueBall.y)/dir.y);
+  if(dir.y<-0.0001) wall=Math.min(wall,(30-cueBall.y)/dir.y);
+  let endDist = hitBall ? hitDist : wall; endDist = Math.max(0, Math.min(endDist, wall));
+  return { x: cueBall.x+dir.x*endDist, y: cueBall.y+dir.y*endDist, hit: hitBall, dist: endDist, wallDist: wall, ghostX, ghostY };
+}
+function isLegalTarget(ball){
+  if(!ball) return true;
+  if(!playerGroup[currentPlayer]) return ball.num!==8;
+  let myGroup=playerGroup[currentPlayer];
+  let myRem=balls.filter(b=>b.active&&b.num!==0&&b.num!==8&&((myGroup==='Solid'&&b.num<=7)||(myGroup==='Stripe'&&b.num>=9))).length;
+  if(myRem===0) return ball.num===8;
+  if(ball.num===8) return false;
+  return (myGroup==='Solid' && ball.num<=7) || (myGroup==='Stripe' && ball.num>=9);
+}
+function getAfterHitLines(end){
+  if(!end.hit) return null;
+  let t=end.hit; let dir=getAim(); let ghostX=end.ghostX, ghostY=end.ghostY;
+  if(!ghostX && !ghostY){ ghostX=t.x-dir.x*24; ghostY=t.y-dir.y*24; }
+  let nx=t.x-ghostX, ny=t.y-ghostY; let nl=Math.hypot(nx,ny)||1; nx/=nl; ny/=nl;
+  let cosTheta=Math.abs(dir.x*nx+dir.y*ny); cosTheta=Math.max(0,Math.min(1,cosTheta));
+  let tx, ty;
+  if(cosTheta > 0.92){ tx=nx; ty=ny; }
+  else if(cosTheta < 0.15){ tx=dir.x; ty=dir.y; }
+  else { let tx1=-ny, ty1=nx; let tx2=ny, ty2=-nx; if(tx1*dir.x+ty1*dir.y > tx2*dir.x+ty2*dir.y){ tx=tx1; ty=ty1; } else { tx=tx2; ty=ty2; } }
+  function toWall(x,y,dx,dy,maxLen){ let w=maxLen; if(dx>0.0001) w=Math.min(w,(W-30-x)/dx); if(dx<-0.0001) w=Math.min(w,(30-x)/dx); if(dy>0.0001) w=Math.min(w,(H-30-y)/dy); if(dy<-0.0001) w=Math.min(w,(30-y)/dy); return Math.max(0,Math.min(w,maxLen)); }
+  let targetLen=toWall(t.x,t.y,nx,ny, 60 + 100*cosTheta);
+  let cueLen; if(cosTheta > 0.92) cueLen=toWall(ghostX,ghostY,tx,ty, 12); else if(cosTheta < 0.15) cueLen=toWall(ghostX,ghostY,tx,ty, 110); else cueLen=toWall(ghostX,ghostY,tx,ty, 20 + 90*(1-cosTheta));
+  return { nx,ny,tx,ty,targetLen,cueLen,contactX:ghostX,contactY:ghostY, cosTheta };
+}
+function doShoot(){
+  if(placingCue){ message="First place the Cue Ball! Click on the table."; document.getElementById('msg').innerText=message; return; }
+  if(!allStopped()||gameOver||!cueBall.active) return;
+  if(currentPlayer===2) return;
+  let power=parseInt(slider.value)/100*28; let dir=getAim();
+  cueBall.vx=dir.x*power; cueBall.vy=dir.y*power;
+  shotInProgress=true; firstHit=null; pottedThisTurn=[];
+}
+function aiShoot(){
+  if(!allStopped() || shotInProgress || placingCue) return;
+  if(aiPlan){
+    let dir={x: aiPlan.aimX, y: aiPlan.aimY};
+    mouse.x=cueBall.x+dir.x*100; mouse.y=cueBall.y+dir.y*100;
+    let power=aiPlan.power;
+    cueBall.vx=dir.x*power; cueBall.vy=dir.y*power;
+    shotInProgress=true; firstHit=null; pottedThisTurn=[]; aiPlan=null;
+    message="AI is shooting..."; document.getElementById('msg').innerText=message; updateTray(); document.getElementById('hitBtn').disabled=true; return;
+  }
+  let targets=[];
+  if(!playerGroup[2]) targets=balls.filter(b=>b.active&&b.num!==0&&b.num!==8);
+  else { let isSolid=playerGroup[2]==='Solid'; targets=balls.filter(b=>b.active&&b.num!==0&&b.num!==8&&((isSolid&&b.num<=7)||(!isSolid&&b.num>=9))); }
+  if(targets.length===0) targets=[balls.find(b=>b.active&&b.num===8)].filter(Boolean);
+  if(!targets.length) return;
+  targets.sort((a,b)=>Math.hypot(a.x-cueBall.x,a.y-cueBall.y)-Math.hypot(b.x-cueBall.x,b.y-cueBall.y));
+  let t=targets[0]; let dx=t.x-cueBall.x, dy=t.y-cueBall.y; let len=Math.hypot(dx,dy)||1;
+  mouse.x=cueBall.x+dx/len*100; mouse.y=cueBall.y+dy/len*100;
+  let power=parseInt(slider.value)/100*28; let dir=getAim();
+  cueBall.vx=dir.x*power; cueBall.vy=dir.y*power;
+  shotInProgress=true; firstHit=null; pottedThisTurn=[];
+  message="AI is shooting..."; document.getElementById('msg').innerText=message; updateTray(); document.getElementById('hitBtn').disabled=true;
+}
+function findBestShot(){
+  let targets=[];
+  if(!playerGroup[2]) targets=balls.filter(b=>b.active&&b.num!==0&&b.num!==8);
+  else { let isSolid=playerGroup[2]==='Solid'; targets=balls.filter(b=>b.active&&b.num!==0&&b.num!==8&&((isSolid&&b.num<=7)||(!isSolid&&b.num>=9))); }
+  if(targets.length===0) targets=[balls.find(b=>b.active&&b.num===8)].filter(Boolean);
+  if(!targets.length) return null;
+  let best=null, bestScore=-9999;
+  for(let ball of targets){
+    for(let pocket of POCKETS){
+      let distBallPocket=Math.hypot(ball.x-pocket.x, ball.y-pocket.y);
+      let distCueBall=Math.hypot(cueBall.x-ball.x, cueBall.y-ball.y);
+      let v1x=ball.x-cueBall.x, v1y=ball.y-cueBall.y;
+      let v2x=pocket.x-ball.x, v2y=pocket.y-ball.y;
+      let l1=Math.hypot(v1x,v1y)||1, l2=Math.hypot(v2x,v2y)||1;
+      let cosAngle=(v1x*v2x+v1y*v2y)/(l1*l2);
+      let cutPenalty=(1-cosAngle)*120;
+      let blocked=false;
+      for(let other of balls){
+        if(!other.active||other.num===0||other.num===ball.num) continue;
+        let t=((other.x-cueBall.x)*v1x+(other.y-cueBall.y)*v1y)/(l1*l1);
+        if(t>0&&t<1){ let px=cueBall.x+v1x*t, py=cueBall.y+v1y*t; if(Math.hypot(other.x-px,other.y-py)<26){ blocked=true; break; } }
+      }
+      if(blocked) continue;
+      let blocked2=false;
+      for(let other of balls){
+        if(!other.active||other.num===0||other.num===ball.num) continue;
+        let t=((other.x-ball.x)*v2x+(other.y-ball.y)*v2y)/(l2*l2);
+        if(t>0&&t<1){ let px=ball.x+v2x*t, py=ball.y+v2y*t; if(Math.hypot(other.x-px,other.y-py)<26){ blocked2=true; break; } }
+      }
+      if(blocked2) continue;
+      let score = 200 - distBallPocket*0.4 - distCueBall*0.25 - cutPenalty;
+      if(pocket.x===450) score-=10;
+      if(distBallPocket<80 && Math.hypot(cueBall.x-pocket.x,cueBall.y-pocket.y)<200) score-=30;
+      if(score>bestScore){ bestScore=score; best={ball, pocket, distCueBall, distBallPocket, cosAngle}; }
+    }
+  }
+  return best;
+}
+function simulateOneShot(angleX, angleY, power){
+  let simBalls=balls.map(b=>({...b, vx:0, vy:0}));
+  let simCue=simBalls.find(b=>b.num===0);
+  simCue.vx=angleX*power; simCue.vy=angleY*power;
+  let potted=[]; let cuePotted=false; let firstHitNum=null;
+  for(let step=0; step<500; step++){
+    let allStop=true;
+    for(let b of simBalls){
+      if(!b.active) continue;
+      b.x+=b.vx; b.y+=b.vy; b.vx*=0.985; b.vy*=0.985;
+      if(Math.abs(b.vx)<0.05) b.vx=0; if(Math.abs(b.vy)<0.05) b.vy=0;
+      if(b.vx!==0||b.vy!==0) allStop=false;
+      if(b.x<30){b.x=30;b.vx=Math.abs(b.vx)*0.8} if(b.x>W-30){b.x=W-30;b.vx=-Math.abs(b.vx)*0.8}
+      if(b.y<30){b.y=30;b.vy=Math.abs(b.vy)*0.8} if(b.y>H-30){b.y=H-30;b.vy=-Math.abs(b.vy)*0.8}
+      for(let p of POCKETS){ if(Math.hypot(b.x-p.x,b.y-p.y)<POCKET_R){ if(b.num===0) cuePotted=true; else potted.push(b.num); b.active=false; b.vx=0; b.vy=0; break; } }
+    }
+    for(let i=0;i<simBalls.length;i++) for(let j=i+1;j<simBalls.length;j++){
+      let a=simBalls[i], b=simBalls[j]; if(!a.active||!b.active) continue;
+      let dx=b.x-a.x, dy=b.y-a.y, dist=Math.hypot(dx,dy);
+      if(dist<24 && dist>0){
+        if(firstHitNum===null){ if(a.num===0) firstHitNum=b.num; else if(b.num===0) firstHitNum=a.num; }
+        let nx=dx/dist, ny=dy/dist, ov=24-dist;
+        a.x-=nx*ov/2; a.y-=ny*ov/2; b.x+=nx*ov/2; b.y+=ny*ov/2;
+        let dvx=b.vx-a.vx, dvy=b.vy-a.vy, dot=dvx*nx+dvy*ny;
+        if(dot<0){ a.vx+=dot*nx; a.vy+=dot*ny; b.vx-=dot*nx; b.vy-=dot*ny; }
+      }
+    }
+    if(allStop) break;
+  }
+  return { potted, cuePotted, firstHitNum };
+}
+function findHardCheatShot(){
+  let targets=[];
+  if(!playerGroup[2]) targets=balls.filter(b=>b.active&&b.num!==0&&b.num!==8);
+  else { let isSolid=playerGroup[2]==='Solid'; targets=balls.filter(b=>b.active&&b.num!==0&&b.num!==8&&((isSolid&&b.num<=7)||(!isSolid&&b.num>=9))); }
+  if(targets.length===0) targets=[balls.find(b=>b.active&&b.num===8)].filter(Boolean);
+  for(let ball of targets){
+    for(let pocket of POCKETS){
+      let dx=pocket.x-ball.x, dy=pocket.y-ball.y; let l=Math.hypot(dx,dy)||1;
+      let ghostX=ball.x - dx/l*24, ghostY=ball.y - dy/l*24;
+      let aimX=ghostX-cueBall.x, aimY=ghostY-cueBall.y; let al=Math.hypot(aimX,aimY)||1; aimX/=al; aimY/=al;
+      for(let power=6; power<=28; power+=0.5){
+        let res=simulateOneShot(aimX, aimY, power);
+        if(res.firstHitNum!==ball.num) continue;
+        if(res.potted.includes(ball.num) && !res.cuePotted){ return { ball, aimX, aimY, power, powerSlider: Math.round(power/28*100) }; }
+      }
+    }
+  }
+  return null;
+}
+function findFoulShotForAI(){
+  let targets=[];
+  if(!playerGroup[2]) targets=balls.filter(b=>b.active&&b.num!==0&&b.num!==8);
+  else { let isSolid=playerGroup[2]==='Solid'; targets=balls.filter(b=>b.active&&b.num!==0&&b.num!==8&&((isSolid&&b.num<=7)||(!isSolid&&b.num>=9))); }
+  if(targets.length===0) return null;
+  if(!targets.length) return null;
+  let oppBalls=balls.filter(b=>b.active&&b.num!==0&&b.num!==8&&!targets.includes(b));
+  for(let myBall of targets){
+    for(let oppBall of oppBalls){
+      for(let pocket of POCKETS){
+        let distOppMy=Math.hypot(myBall.x-oppBall.x, myBall.y-oppBall.y);
+        let distMyPocket=Math.hypot(pocket.x-myBall.x, pocket.y-myBall.y);
+        let distCueOpp=Math.hypot(oppBall.x-cueBall.x, oppBall.y-cueBall.y);
+        let v1x=oppBall.x-cueBall.x, v1y=oppBall.y-cueBall.y;
+        let v2x=myBall.x-oppBall.x, v2y=myBall.y-oppBall.y;
+        let l1=Math.hypot(v1x,v1y)||1, l2=Math.hypot(v2x,v2y)||1;
+        let cos1=(v1x*v2x+v1y*v2y)/(l1*l2); if(cos1<0.85) continue;
+        let v3x=pocket.x-myBall.x, v3y=pocket.y-myBall.y; let l3=Math.hypot(v3x,v3y)||1;
+        let cos2=(v2x*v3x+v2y*v3y)/(l2*l3); if(cos2<0.85) continue;
+        if(distOppMy>120) continue;
+        return { ball: oppBall, realTarget: myBall, pocket, distCueBall: distCueOpp, distBallPocket: distMyPocket, cosAngle: cos1, isFoul: true };
+      }
+    }
+  }
+  return null;
+}
+function aiPlay(){
+  if(aiThinking || !allStopped() || shotInProgress || placingCue) return;
+  aiThinking=true; let cfg=AI_CONFIG[aiLevel]; message=cfg.thinkMsg; document.getElementById('msg').innerText=message;
+  let startX=mouse.x, startY=mouse.y;
+  let cheatShot=null; if(cfg.useCheat){ cheatShot=findHardCheatShot(); }
+  let t, targetPower, endX, endY;
+  if(cheatShot){
+    t=cheatShot.ball; targetPower=cheatShot.powerSlider;
+    endX=cueBall.x+cheatShot.aimX*100; endY=cueBall.y+cheatShot.aimY*100;
+    aiPlan={ aimX: cheatShot.aimX, aimY: cheatShot.aimY, power: cheatShot.power, ballNum: cheatShot.ball.num };
+  } else {
+    let bestShot=findBestShot(); let foulShot=null;
+    if(!bestShot){
+      let isLastBall=false;
+      if(playerGroup[2]){ let myRem=balls.filter(b=>b.active&&b.num!==0&&b.num!==8&&((playerGroup[2]==='Solid'&&b.num<=7)||(playerGroup[2]==='Stripe'&&b.num>=9))).length; if(myRem===0) isLastBall=true; }
+      if(isLastBall){
+        let lastBall=balls.find(b=>b.active&&b.num===8);
+        if(!lastBall){ aiThinking=false; aiPlan=null; return; }
+        t=lastBall; targetPower=30; aiPlan=null;
+        let err=(Math.random()-0.5)*2*cfg.err; let dx=t.x-cueBall.x, dy=t.y-cueBall.y; let len=Math.hypot(dx,dy)||1;
+        endX=cueBall.x+dx/len*100 - dy/len*err*100; endY=cueBall.y+dy/len*100 + dx/len*err*100;
+      } else {
+        foulShot=findFoulShotForAI();
+        if(foulShot){
+          t=foulShot.ball; targetPower=Math.max(30, Math.min(80, 35 + foulShot.distCueBall/10)); aiPlan=null;
+          let err=(Math.random()-0.5)*2*cfg.err; let dx=t.x-cueBall.x, dy=t.y-cueBall.y; let len=Math.hypot(dx,dy)||1;
+          endX=cueBall.x+dx/len*100 - dy/len*err*100; endY=cueBall.y+dy/len*100 + dx/len*err*100;
+        } else {
+          let myAny=balls.find(b=>b.active&&b.num!==0&&b.num!==8);
+          if(!myAny){ aiThinking=false; aiPlan=null; return; }
+          t=myAny; targetPower=30; aiPlan=null;
+          let err=(Math.random()-0.5)*2*cfg.err; let dx=t.x-cueBall.x, dy=t.y-cueBall.y; let len=Math.hypot(dx,dy)||1;
+          endX=cueBall.x+dx/len*100 - dy/len*err*100; endY=cueBall.y+dy/len*100 + dx/len*err*100;
+        }
+      }
+    } else {
+      t=bestShot.ball;
+      let smartPower = 25 + bestShot.distCueBall/10 + bestShot.distBallPocket/12 + (1-bestShot.cosAngle)*15;
+      smartPower *= (1 + (Math.random()-0.5)*2*cfg.powerErr);
+      targetPower=Math.max(25, Math.min(90, smartPower)); aiPlan=null;
+      let err=(Math.random()-0.5)*2*cfg.err; let dx=t.x-cueBall.x, dy=t.y-cueBall.y; let len=Math.hypot(dx,dy)||1;
+      endX=cueBall.x+dx/len*100 - dy/len*err*100; endY=cueBall.y+dy/len*100 + dx/len*err*100;
+    }
+  }
+  let animStart=Date.now(), duration=cfg.aimTime;
+  let animTimer=setInterval(()=>{
+    let p=(Date.now()-animStart)/duration;
+    if(p>=1){
+      clearInterval(animTimer); mouse.x=endX; mouse.y=endY; slider.value=targetPower; document.getElementById('powerVal').innerText=Math.round(targetPower)+'%';
+      setTimeout(()=>{ aiThinking=false; if(currentPlayer===2 && !gameOver && allStopped() && !shotInProgress && !placingCue){ aiShoot(); } }, 300); return;
+    }
+    let e=1-Math.pow(1-p, 3); mouse.x=startX+(endX-startX)*e; mouse.y=startY+(endY-startY)*e;
+    let curPower=20 + (targetPower-20)*e; slider.value=curPower; document.getElementById('powerVal').innerText=Math.round(curPower)+'%';
+  }, 16);
+}
+function switchTurn(){ currentPlayer=currentPlayer===1?2:1; pottedThisTurn=[]; updateInfo(); }
+function switchTurnWithBallInHand(){
+  currentPlayer=currentPlayer===1?2:1; pottedThisTurn=[]; ballInHand=true; placingCue=true; cueBall.vx=0; cueBall.vy=0;
+  if(currentPlayer===2){ setTimeout(()=>{ placeCueForAI(); }, 800); } else { message += " | Click on table to place Cue Ball"; }
+  updateInfo();
+}
+function placeCueForAI(){
+  let target=balls.find(b=>b.active&&b.num!==0&&b.num!==8);
+  if(target){ cueBall.x=Math.max(60,Math.min(W-60,target.x-150)); cueBall.y=Math.max(60,Math.min(H-60,target.y)); } else { cueBall.x=220; cueBall.y=225; }
+  cueBall.active=true; ballInHand=false; placingCue=false; message="AI placed Cue Ball"; updateInfo();
+}
+function endTurn(){
+  if(!allStopped()) return;
+  balls.forEach(b=>{b.vx=0;b.vy=0});
+  if(!shotInProgress) return; shotInProgress=false; if(gameOver) return;
+  if(pottedThisTurn.includes(8)){
+    let myRem=balls.filter(b=>b.active&&b.num!==0&&b.num!==8&&((playerGroup[currentPlayer]==='Solid'?b.num<=7:b.num>=9))).length;
+    let foulOn8=false, foulReason="";
+    if(firstHit!==null && playerGroup[currentPlayer]){
+      let isOwn=playerGroup[currentPlayer]==='Solid'? firstHit<=7 : firstHit>=9;
+      if(myRem>0 && firstHit!==8 && !isOwn){ foulOn8=true; foulReason=`Illegal hit on ${firstHit} before 8 Ball`; }
+      if(myRem===0 && firstHit!==8){ foulOn8=true; foulReason=`Hit ${firstHit} before 8 Ball`; }
+    }
+    if(pottedThisTurn.includes(0)){ foulOn8=true; foulReason="Cue Ball potted with 8 Ball"; }
+    if(myRem>0 && !foulOn8){ foulOn8=true; foulReason="8 Ball too early"; }
+    if(foulOn8){
+      let winner=currentPlayer===1?2:1; score[winner]++; lastWinner=winner;
+      message=`FOUL ON 8 BALL! ${foulReason}! ${pName(winner)} WINS!`;
+      finishMatch(winner); return;
+    }
+    score[currentPlayer]++; lastWinner=currentPlayer;
+    message=`${pName(currentPlayer)} WINS! Clean 8 Ball!`;
+    finishMatch(currentPlayer); return;
+  }
+  if(pottedThisTurn.includes(0)){
+    cueBall.active=false; message=`Foul! Cue Ball potted! ${pName(currentPlayer===1?2:1)} gets BALL IN HAND`; switchTurnWithBallInHand(); return;
+  }
+  if(firstHit!==null && playerGroup[currentPlayer]){
+    let isOwn=playerGroup[currentPlayer]==='Solid'? firstHit<=7 : firstHit>=9;
+    if(firstHit!==8 && !isOwn){ message=`Foul! Illegal hit on ${firstHit}! Your group is ${playerGroup[currentPlayer]}. ${pName(currentPlayer===1?2:1)} gets BALL IN HAND`; switchTurnWithBallInHand(); return; }
+  }
+  if(pottedThisTurn.length>0 && !playerGroup[currentPlayer]){
+    let f=pottedThisTurn.find(n=>n!==0&&n!==8);
+    if(f){ playerGroup[currentPlayer]=f<=7?'Solid':'Stripe'; playerGroup[currentPlayer===1?2:1]=f<=7?'Stripe':'Solid'; message=`${pName(currentPlayer)} got ${playerGroup[currentPlayer]}`; }
+  }
+  let gotOwn=pottedThisTurn.some(n=>n!==0&&n!==8&&playerGroup[currentPlayer]&&((playerGroup[currentPlayer]==='Solid'&&n<=7)||(playerGroup[currentPlayer]==='Stripe'&&n>=9)));
+  let isOpen=!playerGroup[currentPlayer];
+  if(pottedThisTurn.length>0 && (gotOwn||isOpen)){ message=`Good shot! ${pName(currentPlayer)} shoots again`; pottedThisTurn=[]; updateInfo(); }
+  else { message=`Miss! ${pName(currentPlayer===1?2:1)}'s turn`; switchTurn(); }
+}
+function draw(){
+  ctx.clearRect(0,0,W,H); ctx.fillStyle='#0a6c03'; ctx.fillRect(0,0,W,H);
+  POCKETS.forEach(p=>{ ctx.beginPath(); ctx.arc(p.x,p.y,POCKET_R,0,Math.PI*2); ctx.fillStyle='#000'; ctx.fill(); });
+  balls.forEach(b=>{
+    if(!b.active) return;
+    ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2);
+    if(b.num===0) ctx.fillStyle='#fff'; else if(b.num===8) ctx.fillStyle='#111'; else if(b.num>=9) ctx.fillStyle='#fff'; else ctx.fillStyle=COLORS[b.num];
+    ctx.fill(); ctx.strokeStyle='#000'; ctx.stroke();
+    if(b.num!==0){
+      if(b.num>=9){ ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.fillStyle=COLORS[b.num]; ctx.fill(); }
+      ctx.beginPath(); ctx.arc(b.x,b.y,6,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+      ctx.fillStyle='#000'; ctx.font='bold 10px Arial'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(b.num,b.x,b.y);
+    }
+  });
+  if(placingCue && ballInHand && !(currentPlayer===2)){
+    ctx.beginPath(); ctx.arc(mouse.x,mouse.y,12,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.fill();
+    ctx.strokeStyle='#ffc107'; ctx.lineWidth=2; ctx.setLineDash([5,4]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle='#fff'; ctx.font='bold 12px Arial'; ctx.textAlign='center'; ctx.fillText("Click to Place",mouse.x,mouse.y-22);
+    requestAnimationFrame(update); return;
+  }
+  if(allStopped() && !gameOver && cueBall.active && !placingCue){
+    let dir=getAim(); let end=getAimEnd();
+    let illegal = end.hit && !isLegalTarget(end.hit);
+    let after = (!illegal) ? getAfterHitLines(end) : null;
+    ctx.strokeStyle = illegal ? 'rgba(255,60,60,0.95)' : 'rgba(255,255,255,0.9)';
+    ctx.setLineDash([10,6]); ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.moveTo(cueBall.x+dir.x*16, cueBall.y+dir.y*16); ctx.lineTo(end.x, end.y); ctx.stroke(); ctx.setLineDash([]);
+    if(end.hit){
+      ctx.beginPath(); ctx.arc(end.hit.x,end.hit.y,15,0,Math.PI*2); ctx.strokeStyle= illegal ? '#ff3b3b' : '#ffc107'; ctx.lineWidth=2.5; ctx.stroke();
+      if(illegal){ ctx.strokeStyle='#ff3b3b'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.moveTo(end.hit.x-8,end.hit.y-8); ctx.lineTo(end.hit.x+8,end.hit.y+8); ctx.moveTo(end.hit.x+8,end.hit.y-8); ctx.lineTo(end.hit.x-8,end.hit.y+8); ctx.stroke(); }
+      if(after){
+        ctx.strokeStyle='rgba(255,193,7,0.9)'; ctx.setLineDash([6,4]); ctx.lineWidth=2;
+        ctx.beginPath(); ctx.moveTo(end.hit.x,end.hit.y); ctx.lineTo(end.hit.x+after.nx*after.targetLen, end.hit.y+after.ny*after.targetLen); ctx.stroke(); ctx.setLineDash([]);
+        ctx.strokeStyle='rgba(255,255,255,0.7)'; ctx.setLineDash([4,4]); ctx.lineWidth=1.5;
+        ctx.beginPath(); ctx.moveTo(after.contactX,after.contactY); ctx.lineTo(after.contactX+after.tx*after.cueLen, after.contactY+after.ty*after.cueLen); ctx.stroke(); ctx.setLineDash([]);
+      }
+    }
+    let sx=cueBall.x-dir.x*32, sy=cueBall.y-dir.y*32; let ex=cueBall.x-dir.x*110, ey=cueBall.y-dir.y*110;
+    ctx.strokeStyle='#8B4513'; ctx.lineWidth=7; ctx.lineCap='round'; ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(ex,ey); ctx.stroke();
+    ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx-dir.x*8,sy-dir.y*8); ctx.stroke();
+  }
+  requestAnimationFrame(update);
+}
+function update(){
+  balls.forEach(b=>{
+    if(!b.active) return; b.x+=b.vx; b.y+=b.vy; b.vx*=0.985; b.vy*=0.985;
+    if(Math.abs(b.vx)<0.05)b.vx=0; if(Math.abs(b.vy)<0.05)b.vy=0;
+    if(b.x<30){b.x=30;b.vx=Math.abs(b.vx)*0.8} if(b.x>W-30){b.x=W-30;b.vx=-Math.abs(b.vx)*0.8}
+    if(b.y<30){b.y=30;b.vy=Math.abs(b.vy)*0.8} if(b.y>H-30){b.y=H-30;b.vy=-Math.abs(b.vy)*0.8}
+    for(let p of POCKETS){ if(Math.hypot(b.x-p.x,b.y-p.y)<POCKET_R){ b.active=false; b.vx=0; b.vy=0; pottedThisTurn.push(b.num); break; } }
+  });
+  for(let i=0;i<balls.length;i++) for(let j=i+1;j<balls.length;j++){
+    let a=balls[i],b=balls[j]; if(!a.active||!b.active)continue;
+    let dx=b.x-a.x, dy=b.y-a.y, dist=Math.hypot(dx,dy);
+    if(dist<24 && dist>0){
+      if(a.num===0 && firstHit===null) firstHit=b.num;
+      if(b.num===0 && firstHit===null) firstHit=a.num;
+      let nx=dx/dist, ny=dy/dist, ov=24-dist;
+      a.x-=nx*ov/2; a.y-=ny*ov/2; b.x+=nx*ov/2; b.y+=ny*ov/2;
+      let dvx=b.vx-a.vx, dvy=b.vy-a.vy, dot=dvx*nx+dvy*ny;
+      if(dot<0){ a.vx+=dot*nx; a.vy+=dot*ny; b.vx-=dot*nx; b.vy-=dot*ny; }
+    }
+  }
+  endTurn(); draw();
+}
+function getPos(e){ let r=canvas.getBoundingClientRect(); let cx=e.touches?e.touches[0].clientX:e.clientX, cy=e.touches?e.touches[0].clientY:e.clientY; return {x:(cx-r.left)*(W/r.width), y:(cy-r.top)*(H/r.height)}; }
+function tryPlaceCue(p){
+  if(!placingCue || !ballInHand) return false;
+  if(p.x<40||p.x>W-40||p.y<40||p.y>H-40) return false;
+  let tooClose=balls.some(b=>b.active&&b.num!==0&&Math.hypot(b.x-p.x,b.y-p.y)<26);
+  if(tooClose){ message="Can't place on another ball!"; document.getElementById('msg').innerText=message; return true; }
+  cueBall.x=p.x; cueBall.y=p.y; cueBall.active=true; cueBall.vx=0; cueBall.vy=0;
+  ballInHand=false; placingCue=false; message=`${pName(currentPlayer)} placed Cue Ball - Now Aim & HIT`; updateInfo(); return true;
+}
+canvas.addEventListener('mousemove',e=>{ mouse=getPos(e); });
+canvas.addEventListener('mousedown',e=>{ if(!tryPlaceCue(getPos(e))) mouse=getPos(e); });
+canvas.addEventListener('touchmove',e=>{ e.preventDefault(); mouse=getPos(e); },{passive:false});
+canvas.addEventListener('touchstart',e=>{ e.preventDefault(); mouse=getPos(e); tryPlaceCue(mouse); },{passive:false});
+updateWinPreview();
+</script>
+</body>
+</html>

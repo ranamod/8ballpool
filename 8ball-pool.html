@@ -102,13 +102,11 @@ function pickLevel(l){
   document.getElementById('optMedium').classList.toggle('active',l==='medium');
   document.getElementById('optHard').classList.toggle('active',l==='hard');
   updateWinPreview();
-  draw(); 
 }
 function changeBet(d){
   betAmount=Math.max(100, betAmount+d);
   document.getElementById('betInput').value=betAmount;
   updateWinPreview();
-  draw(); 
 }
 function updateWinPreview(){
   let m=MULTIPLIER[aiLevel]||3;
@@ -117,7 +115,6 @@ function updateWinPreview(){
 document.getElementById('betInput').addEventListener('input',(e)=>{
   betAmount=Math.max(100, parseInt(e.target.value)||100);
   updateWinPreview();
-  draw(); 
 });
 
 // ✅ AI Config - Same as before, Logic Same for All Levels
@@ -587,6 +584,7 @@ canvas.addEventListener('mousedown',e=>{ if(!tryPlaceCue(getPos(e))) mouse=getPo
 canvas.addEventListener('touchmove',e=>{ e.preventDefault(); mouse=getPos(e); },{passive:false});
 canvas.addEventListener('touchstart',e=>{ e.preventDefault(); mouse=getPos(e); tryPlaceCue(mouse); },{passive:false});
 updateWinPreview();
+startGame(); draw();
 </script>
 </body>
 </html>

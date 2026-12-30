@@ -39,6 +39,7 @@ button{padding:10px 18px;border:none;border-radius:20px;font-weight:bold;cursor:
 <div id="startScreen">
   <h2>🎱 Pool - 8 Ball Bet</h2>
   <div style="font-size:13px;opacity:.8">8 Ball • VS AI Only • Fair Play - No Helper</div>
+  <div id="balanceDisplay" style="font-size:15px;font-weight:bold;color:#4caf50">💰 Your Bounty: Loading...</div>
   <div><b>💰 Bet Amount (Bounty)</b></div>
   <div style="display:flex;gap:10px;align-items:center;justify-content:center">
     <button class="optBtn" onclick="changeBet(-100)">-100</button>
@@ -92,6 +93,7 @@ let aiLevel='medium';
 let aiPlan=null;
 // ✅ BET
 let betAmount=500;
+let userBalance = parseInt(new URLSearchParams(location.search).get('balance')) || 0;
 const MULTIPLIER={easy:2, medium:3, hard:5};
 let matchId=new URLSearchParams(location.search).get('match')||'';
 let resultSent=false;
@@ -105,6 +107,7 @@ function pickLevel(l){
 }
 function changeBet(d){
   betAmount=Math.max(100, betAmount+d);
+  if(userBalance > 0 && betAmount > userBalance) betAmount = userBalance;
   document.getElementById('betInput').value=betAmount;
   updateWinPreview();
 }
@@ -114,6 +117,7 @@ function updateWinPreview(){
 }
 document.getElementById('betInput').addEventListener('input',(e)=>{
   betAmount=Math.max(100, parseInt(e.target.value)||100);
+  if(userBalance > 0 && betAmount > userBalance){ betAmount = userBalance; e.target.value = betAmount; }
   updateWinPreview();
 });
 
@@ -135,6 +139,14 @@ slider.oninput=()=>document.getElementById('powerVal').innerText=slider.value+'%
 
 function startFromMenu(){
   betAmount=Math.max(100, parseInt(document.getElementById('betInput').value)||500);
+    if(betAmount > userBalance){
+    alert(`Not enough Bounty! Your Balance: ${userBalance}, Bet: ${betAmount}`);
+    return;
+  }
+  if(userBalance <= 0){
+    alert(`You have 0 Bounty! Earn first.`);
+    return;
+  }
   document.getElementById('betBadge').innerText=`${betAmount} • ${MULTIPLIER[aiLevel]}x`;
   document.getElementById('startScreen').style.display='none';
   if(window.Telegram && Telegram.WebApp){ Telegram.WebApp.ready(); Telegram.WebApp.expand(); }
@@ -583,6 +595,9 @@ canvas.addEventListener('mousemove',e=>{ mouse=getPos(e); });
 canvas.addEventListener('mousedown',e=>{ if(!tryPlaceCue(getPos(e))) mouse=getPos(e); });
 canvas.addEventListener('touchmove',e=>{ e.preventDefault(); mouse=getPos(e); },{passive:false});
 canvas.addEventListener('touchstart',e=>{ e.preventDefault(); mouse=getPos(e); tryPlaceCue(mouse); },{passive:false});
+document.getElementById('balanceDisplay').innerText = `💰 Your Bounty: ${userBalance}`;
+document.getElementById('betInput').max = userBalance;
+if(betAmount > userBalance) { betAmount = Math.max(100, userBalance); document.getElementById('betInput').value = betAmount; }
 updateWinPreview();
 startGame(); draw();
 </script>

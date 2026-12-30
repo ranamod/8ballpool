@@ -156,22 +156,20 @@ function pName(p){ return p===1?'You':'AI'; }
 
 function sendResultToBot(result){
   if(resultSent) return; resultSent=true;
-  let uid = new URLSearchParams(location.search).get('uid') || '';
   let data={type:"pool_result", result:result, bet:betAmount, level:aiLevel, multiplier:MULTIPLIER[aiLevel], match:matchId, mode:"8ball"};
-  // 1. Try sendData
+  
+  // খালি web_app_data — Payload Claim নাই
   if(window.Telegram && Telegram.WebApp && Telegram.WebApp.sendData){
     try{ Telegram.WebApp.sendData(JSON.stringify(data)); }catch(e){}
   }
-  // 2. Fallback - Claim Link
-  let claimUrl = `https://t.me/OtakuIndexBot?start=pool_${result}_${betAmount}_${MULTIPLIER[aiLevel]}_${uid}_${matchId}`;
   let rs=document.getElementById('resultScreen');
   rs.style.display='flex';
   if(result==='win'){
     document.getElementById('resultTitle').innerText='🎉 YOU WIN!';
-    document.getElementById('resultText').innerHTML=`+${betAmount*MULTIPLIER[aiLevel]} Bounty (${MULTIPLIER[aiLevel]}x)<br><br><a href="${claimUrl}" style="display:inline-block;background:#ffc107;color:#000;padding:12px 22px;border-radius:20px;text-decoration:none;font-weight:bold">✅ Claim Reward</a><br><div style="font-size:12px;opacity:.7;margin-top:8px">Tap Claim to add Bounty</div>`;
+    document.getElementById('resultText').innerHTML=`+${betAmount*MULTIPLIER[aiLevel]} Bounty (${MULTIPLIER[aiLevel]}x)<br><div style="font-size:13px;opacity:.7;margin-top:8px">Bounty Bot এ যোগ হয়ে গেছে ✅</div>`;
   } else {
     document.getElementById('resultTitle').innerText='😢 YOU LOSE!';
-    document.getElementById('resultText').innerHTML=`-${betAmount} Bounty Lost<br><br><a href="${claimUrl}" style="display:inline-block;background:#ff5252;color:#fff;padding:12px 22px;border-radius:20px;text-decoration:none;font-weight:bold">✅ Confirm Loss</a><br><div style="font-size:12px;opacity:.7;margin-top:8px">Tap Confirm to deduct Bounty</div>`;
+    document.getElementById('resultText').innerHTML=`-${betAmount} Bounty Lost<br><div style="font-size:13px;opacity:.7;margin-top:8px">Bounty Bot থেকে কেটে নেওয়া হয়েছে</div>`;
   }
 }
 function closeGame(){
